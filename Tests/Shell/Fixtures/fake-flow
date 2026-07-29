@@ -18,7 +18,7 @@ if [ "$COMMAND" = "scentmark:bark" ]; then
 
   successful_calls="${SCENTMARK_FAKE_FLOW_SUCCESSFUL_BARKS:-999}"
   if [ "$count" -gt "$successful_calls" ]; then
-    exit 1
+    exit "${SCENTMARK_FAKE_FLOW_BARK_FAILURE_CODE:-1}"
   fi
 fi
 

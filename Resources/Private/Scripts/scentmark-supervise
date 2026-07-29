@@ -57,6 +57,7 @@ SHUTDOWN_GRACE_SECONDS="${SCENTMARK_SHUTDOWN_GRACE_SECONDS:-10}"
 FLOW_COMMAND="${SCENTMARK_FLOW_COMMAND:-/application/flow}"
 FLOW_KILL_GRACE_SECONDS=2
 SCHEDULING_SAFETY_MARGIN_SECONDS=5
+BARK_DENIED_EXIT_CODE=3
 RELEASE_ON_EXIT=0
 
 require_option_value() {
@@ -222,6 +223,17 @@ stop_child() {
   CHILD_PID=''
 }
 
+stop_child_immediately() {
+  if [ -z "$CHILD_PID" ] || ! kill -0 "$CHILD_PID" 2>/dev/null; then
+    CHILD_PID=''
+    return
+  fi
+
+  kill -KILL "$CHILD_PID" 2>/dev/null || true
+  wait "$CHILD_PID" 2>/dev/null || true
+  CHILD_PID=''
+}
+
 shutdown() {
   local requested_exit_code="$1"
 
@@ -250,9 +262,18 @@ while true; do
 
   while [ "$OWNS_LEASE" -eq 1 ]; do
     if [ "$SECONDS" -ge "$next_heartbeat_at" ]; then
-      if run_flow_command scentmark:bark "$PACK_SCENT" "$LEADER_SCENT" \
-        --lease-seconds "$LEASE_SECONDS" >/dev/null 2>&1; then
+      run_flow_command scentmark:bark "$PACK_SCENT" "$LEADER_SCENT" \
+        --lease-seconds "$LEASE_SECONDS" >/dev/null 2>&1
+      bark_exit_code="$?"
+      if [ "$bark_exit_code" -eq 0 ]; then
         missed_heartbeats=0
+      elif [ "$bark_exit_code" -eq "$BARK_DENIED_EXIT_CODE" ]; then
+        echo "Scentmark lease '$PACK_SCENT' is owned by another leader; stopping supervised command." >&2
+        # The lease has already moved to another replica. Do not grant a
+        # shutdown grace period that would overlap its worker.
+        stop_child_immediately
+        OWNS_LEASE=0
+        break
       else
         missed_heartbeats=$((missed_heartbeats + 1))
         echo "Missed Scentmark heartbeat $missed_heartbeats/$MAX_MISSED_HEARTBEATS for '$PACK_SCENT'." >&2

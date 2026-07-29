@@ -13,6 +13,8 @@ use Sitegeist\ScentMark\Domain\ValueObject\LeaderLeaseResult;
 
 class ScentMarkCommandController extends CommandController
 {
+    public const BARK_DENIED_EXIT_CODE = 3;
+
     #[Flow\Inject]
     protected PackRepository $scentRepository;
 
@@ -50,7 +52,8 @@ class ScentMarkCommandController extends CommandController
      * Acquire or renew pack leadership.
      *
      * Returns status code 0 if $packScent and $leaderScent match and the current pod is considered leader
-     * Returns status code 1 if the current pod is not the leader for now
+     * Returns status code 3 if another leader currently owns the lease
+     * Other non-zero status codes represent command or infrastructure failures
      *
      * @param string $packScent
      * @param string $leaderScent
@@ -90,7 +93,7 @@ class ScentMarkCommandController extends CommandController
             $result->getLeaderScent(),
             $leaderScent
         ));
-        $this->quit(1);
+        $this->quit(self::BARK_DENIED_EXIT_CODE);
     }
 
     /**

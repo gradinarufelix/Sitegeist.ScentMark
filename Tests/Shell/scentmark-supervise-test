@@ -84,6 +84,29 @@ kill -TERM "$SUPERVISOR_PID" 2>/dev/null || true
 wait "$SUPERVISOR_PID" 2>/dev/null || true
 SUPERVISOR_PID=''
 
+denied_state="$TEST_ROOT/leadership-denied"
+SCENTMARK_FAKE_FLOW_BARK_FAILURE_CODE=3 run_supervisor \
+  "$denied_state" \
+  1 \
+  --max-missed-heartbeats 2
+wait_for_pattern "$denied_state/supervisor.log" 'owned by another leader'
+denied_worker_pid="$(<"$denied_state/worker.pid")"
+if kill -0 "$denied_worker_pid" 2>/dev/null; then
+  echo 'The supervisor left its worker running after leadership was denied.' >&2
+  exit 1
+fi
+if [ "$(<"$denied_state/bark-count")" -ne 2 ]; then
+  echo 'The supervisor did not stop immediately when another leader took the lease.' >&2
+  exit 1
+fi
+if grep -q 'Missed Scentmark heartbeat' "$denied_state/supervisor.log"; then
+  echo 'A denied heartbeat was incorrectly treated as a transient failure.' >&2
+  exit 1
+fi
+kill -TERM "$SUPERVISOR_PID" 2>/dev/null || true
+wait "$SUPERVISOR_PID" 2>/dev/null || true
+SUPERVISOR_PID=''
+
 restart_state="$TEST_ROOT/child-restart"
 SCENTMARK_FAKE_WORKER_EXIT=1 run_supervisor \
   "$restart_state" \

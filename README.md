@@ -39,8 +39,9 @@ can call it again to renew the lease:
 ./flow scentmark:bark "$APP_VERSION" "$REPLICA_ID" --lease-seconds 90
 ```
 
-The command exits with status `0` for an acquired or renewed lease and `1`
-when another replica owns it or the pack does not exist.
+The command exits with status `0` for an acquired or renewed lease, `3` when
+another replica owns it, and another non-zero status for command or
+infrastructure failures such as a missing pack.
 
 Acquisition and renewal run in a database transaction with a pessimistic row
 lock. This ensures that two replicas cannot both acquire the same expired
@@ -107,7 +108,8 @@ ungraceful leader failure. A graceful shutdown stops the child first.
 The supervisor also bounds each Flow heartbeat call. Its validation requires
 the worst-case heartbeat failure and child shutdown window to be shorter than
 the lease, preventing the old child from continuing after another replica can
-take over.
+take over. An explicit ownership denial stops the child immediately; transient
+heartbeat failures retain the configured retry tolerance.
 
 The supervised command is restarted while the replica remains leader. This
 replaces ad-hoc outer `while` loops in service scripts.

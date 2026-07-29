@@ -4,6 +4,7 @@ set -u
 
 STATE_DIRECTORY="${SCENTMARK_FAKE_FLOW_STATE_DIRECTORY:?}"
 printf 'started\n' >> "$STATE_DIRECTORY/worker.log"
+printf '%s\n' "$$" > "$STATE_DIRECTORY/worker.pid"
 
 if [ "${SCENTMARK_FAKE_WORKER_EXIT:-0}" -eq 1 ]; then
   exit 0
